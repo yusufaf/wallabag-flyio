@@ -1,0 +1,94 @@
+# wallabag on Fly.io — single app, SQLite, one volume.
+#
+# `app` and SYMFONY__ENV__DOMAIN_NAME below are an EXAMPLE name. Fly app names
+# are globally unique across all Fly users, so `wallabag` is almost certainly
+# taken — pick your own and update BOTH places. See README → "Choose your own
+# app name".
+#
+# The image is built from the Dockerfile in this repo, not pulled directly:
+# a Machine can mount only one volume, and wallabag needs both its SQLite
+# database and its downloaded-images directory to persist. See Dockerfile.
+#
+# See https://fly.io/docs/reference/configuration/
+
+app = 'wallabag'
+primary_region = 'lax'
+
+# First boot runs `composer install` + `wallabag:install` before nginx serves
+# anything. 512mb is tight without a cushion.
+swap_size_mb = 512
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  # Must match the public URL exactly — Symfony builds absolute URLs from this
+  # (password-reset links, the API, feed URLs). Update it if you rename the app
+  # or add a custom domain.
+  SYMFONY__ENV__DOMAIN_NAME = 'https://wallabag.fly.dev'
+
+  SYMFONY__ENV__SERVER_NAME = 'wallabag'
+  SYMFONY__ENV__LOCALE = 'en'
+
+  # Single-user instance: no public signups. Anyone who finds the URL would
+  # otherwise be able to register an account.
+  SYMFONY__ENV__FOSUSER_REGISTRATION = 'false'
+
+  PHP_MEMORY_LIMIT = '256M'
+
+  # Database: deliberately unset. The driver defaults to pdo_sqlite and the
+  # path is hardcoded upstream to %kernel.project_dir%/data/db/wallabag.sqlite,
+  # which is exactly what the mount below covers.
+  #
+  # SYMFONY__ENV__SECRET is NOT set here — it goes in `fly secrets` so it never
+  # lands in git. The image ships a public default; see README.
+
+[[mounts]]
+  source = 'wallabag_data'
+  destination = '/var/www/wallabag/data'
+  initial_size = '1GB'
+  auto_extend_size_threshold = 90
+  auto_extend_size_increment = '1GB'
+  auto_extend_size_limit = '5GB'
+
+[http_service]
+  internal_port = 80
+  force_https = true
+
+  # --- Cost / availability tradeoff: change these two lines together ---
+  #
+  # AUTO-STOP (~$1-2/mo) — the values set below. The machine suspends when idle
+  #   and resumes on the next request. Fine for a personal reading list.
+  #
+  #     auto_stop_machines   = 'suspend'
+  #     min_machines_running = 0
+  #
+  # ALWAYS-ON (~$3.50/mo) — no cold starts:
+  #
+  #     auto_stop_machines   = 'off'
+  #     min_machines_running = 1
+  #
+  auto_stop_machines = 'suspend'
+  min_machines_running = 0
+
+  auto_start_machines = true
+  processes = ['app']
+
+  [http_service.concurrency]
+    type = 'requests'
+    hard_limit = 25
+    soft_limit = 10
+
+  [[http_service.http_checks]]
+    interval = '30s'
+    timeout = '5s'
+    # First boot re-runs composer install and, on a fresh volume,
+    # `wallabag:install`. Both finish before nginx accepts traffic.
+    grace_period = '150s'
+    method = 'GET'
+    path = '/api/info'
+
+[[vm]]
+  cpu_kind = 'shared'
+  cpus = 1
+  memory_mb = 512
