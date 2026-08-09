@@ -11,7 +11,7 @@
 #
 # See https://fly.io/docs/reference/configuration/
 
-app = 'wallabag'
+app = 'wallabag-af'
 primary_region = 'lax'
 
 # First boot runs `composer install` + `wallabag:install` before nginx serves
@@ -25,7 +25,7 @@ swap_size_mb = 512
   # Must match the public URL exactly — Symfony builds absolute URLs from this
   # (password-reset links, the API, feed URLs). Update it if you rename the app
   # or add a custom domain.
-  SYMFONY__ENV__DOMAIN_NAME = 'https://wallabag.fly.dev'
+  SYMFONY__ENV__DOMAIN_NAME = 'https://wallabag-af.fly.dev'
 
   SYMFONY__ENV__SERVER_NAME = 'wallabag'
   SYMFONY__ENV__LOCALE = 'en'
